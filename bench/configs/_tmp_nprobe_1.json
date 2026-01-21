@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "d": 256,
+  "nb": 200000,
+  "nq": 2000,
+  "k": 10,
+  "index_type": "IVFPQ",
+  "metric": "IP",
+  "nlist": 4096,
+  "nprobe": 1,
+  "pq_m": 32,
+  "pq_nbits": 8,
+  "train_size": 50000,
+  "warmup_runs": 5,
+  "timed_runs": 50,
+  "batch_size": 1,
+  "use_gpu": false,
+  "gpu_id": 0,
+  "output_csv": "results_demo.csv"
+}
