@@ -1,0 +1,49 @@
+   .github/workflows/deploy_to_azure_vm.yml
+   name: Deploy & Run on Azure GPU VM
+
+    on:
+    workflow_dispatch: {}  
+    push:
+        branches: [ "main" ] 
+
+    jobs:
+    deploy-run:
+        runs-on: ubuntu-latest
+
+        steps:
+        - name: Checkout
+            uses: actions/checkout@v4
+
+        - name: Prepare SSH key
+            run: |
+            mkdir -p ~/.ssh
+            echo "${{ secrets.AZURE_VM_SSH_KEY }}" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+            ssh-keyscan -H "${{ secrets.AZURE_VM_HOST }}" >> ~/.ssh/known_hosts
+
+        - name: Sync code to VM (rsync)
+            run: |
+            rsync -az --delete \
+                --exclude ".git" \
+                --exclude ".venv" \
+                -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes" \
+                ./ "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}:~/gpu-vdb-bench/"
+
+        - name: Run setup + benchmark on VM
+            run: |
+            ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+                "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}" \
+                "cd ~/gpu-vdb-bench && bash scripts/setup_vm.sh && bash scripts/run_bench.sh"
+
+        - name: Fetch CSV results back
+            run: |
+            mkdir -p results
+            scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+                "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}:~/gpu-vdb-bench/*.csv" \
+                results/ || true
+
+        - name: Upload results as artifact
+            uses: actions/upload-artifact@v4
+            with:
+            name: benchmark-results
+            path: results/

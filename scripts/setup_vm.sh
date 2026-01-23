@@ -1,0 +1,19 @@
+   #in scripts/setup_vm.sh
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # pip install conda
+    source ~/.bashrc || true
+
+    ENV=vdb
+    conda env list | grep -q "^$ENV " || conda create -n $ENV python=3.10 -y
+    conda activate $ENV
+
+    # faiss-gpu
+    conda install -c pytorch -c nvidia faiss-gpu -y
+    pip install -U pip
+    pip install numpy
+
+    echo "Conda setup done."
+    python -c "import faiss; print('faiss version ok')"
+    nvidia-smi || true

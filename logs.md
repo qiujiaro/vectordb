@@ -197,3 +197,143 @@ make sure on sphere again
 
 ##### azure deployment & GitHub Actions
 
+1. azure config: NCas T4 v3 / NVads A10 v5
+2. on vm:
+   ```
+    which conda
+    conda --version
+    nvidia-smi
+
+   ```
+3. on my device:
+    ```
+    ssh-keygen -t ed25519 -C "github-actions-azure-vm" -f ./gh_azure_vm_key
+    ```
+    pub key -> vm, private key -> github
+
+4.  github repo / setting / secrets and variables / actions / new repository secret
+    ```
+    AZURE_VM_HOST = VM public IP
+    AZURE_VM_USER =  azureuser
+    AZURE_VM_SSH_KEY = gh_azure_vm_key (private)
+    (optional)AZURE_VM_PORT = 22
+    ```
+5. in repo:
+   
+   ```
+   #in scripts/setup_vm.sh
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # pip install conda
+    source ~/.bashrc || true
+
+    ENV=vdb
+    conda env list | grep -q "^$ENV " || conda create -n $ENV python=3.10 -y
+    conda activate $ENV
+
+    # faiss-gpu
+    conda install -c pytorch -c nvidia faiss-gpu -y
+    pip install -U pip
+    pip install numpy
+
+    echo "Conda setup done."
+    python -c "import faiss; print('faiss version ok')"
+    nvidia-smi || true
+
+
+   ```
+   ```
+   # in scripts/run_bench.sh
+   #!/usr/bin/env bash
+    set -euo pipefail
+
+    if [ -f "$HOME/miniconda3/etc/profile.d/conda.sh" ]; then
+    source "$HOME/miniconda3/etc/profile.d/conda.sh"
+    elif [ -f "$HOME/anaconda3/etc/profile.d/conda.sh" ]; then
+    source "$HOME/anaconda3/etc/profile.d/conda.sh"
+    else
+    echo "ERROR: conda.sh not found"
+    exit 1
+    fi
+
+ 
+    ENV_NAME="vdb"
+    conda activate "$ENV_NAME"
+
+    echo "Python:" $(which python)
+    python - <<'PY'
+    import faiss
+    import numpy as np
+    print("faiss version:", faiss.__version__)
+    print("FAISS has GPU:", hasattr(faiss, "StandardGpuResources"))
+    PY
+
+    nvidia-smi || true
+
+    python bench/sweep_nprobe.py
+
+    # python bench/bench_faiss_gpu.py --config bench/configs/demo_ivfpq.json
+
+    echo "Bench done."
+    ls -lah *.csv || true
+
+
+
+   ```
+   ```
+   chmod +x scripts/setup_vm.sh scripts/run_bench.sh
+   ```
+4. workflow
+   ```
+   .github/workflows/deploy_to_azure_vm.yml
+   name: Deploy & Run on Azure GPU VM
+
+    on:
+    workflow_dispatch: {}  
+    push:
+        branches: [ "main" ] 
+
+    jobs:
+    deploy-run:
+        runs-on: ubuntu-latest
+
+        steps:
+        - name: Checkout
+            uses: actions/checkout@v4
+
+        - name: Prepare SSH key
+            run: |
+            mkdir -p ~/.ssh
+            echo "${{ secrets.AZURE_VM_SSH_KEY }}" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+            ssh-keyscan -H "${{ secrets.AZURE_VM_HOST }}" >> ~/.ssh/known_hosts
+
+        - name: Sync code to VM (rsync)
+            run: |
+            rsync -az --delete \
+                --exclude ".git" \
+                --exclude ".venv" \
+                -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes" \
+                ./ "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}:~/gpu-vdb-bench/"
+
+        - name: Run setup + benchmark on VM
+            run: |
+            ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+                "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}" \
+                "cd ~/gpu-vdb-bench && bash scripts/setup_vm.sh && bash scripts/run_bench.sh"
+
+        - name: Fetch CSV results back
+            run: |
+            mkdir -p results
+            scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+                "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}:~/gpu-vdb-bench/*.csv" \
+                results/ || true
+
+        - name: Upload results as artifact
+            uses: actions/upload-artifact@v4
+            with:
+            name: benchmark-results
+            path: results/
+
+   ```
