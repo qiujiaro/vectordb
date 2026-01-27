@@ -10,7 +10,7 @@
     fi
 
  
-    ENV_NAME="vdb"
+    ENV_NAME="gpu"
     conda activate "$ENV_NAME"
 
     echo "Python:" $(which python)

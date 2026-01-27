@@ -3,9 +3,9 @@
     set -euo pipefail
 
     # pip install conda
-    source ~/.bashrc || true
+    # source ~/.bashrc || true
 
-    ENV=vdb
+    ENV=gpu
     conda env list | grep -q "^$ENV " || conda create -n $ENV python=3.10 -y
     conda activate $ENV
 
