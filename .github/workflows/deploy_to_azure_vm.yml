@@ -16,28 +16,31 @@ jobs:
     - name: Prepare SSH key
       run: |
         mkdir -p ~/.ssh
-        echo "${{ secrets.AZURE_VM_SSH_KEY }}" > ~/.ssh/id_ed25519
-        chmod 600 ~/.ssh/id_ed25519
+        chmod 700 ~/.ssh
+        printf '%s' "${{ secrets.AZURE_VM_SSH_KEY }}" | tr -d '\r' > ~/.ssh/azure_vm_key
+        chmod 600 ~/.ssh/azure_vm_key
+
         ssh-keyscan -H "${{ secrets.AZURE_VM_HOST }}" >> ~/.ssh/known_hosts
+        chmod 600 ~/.ssh/known_hosts
 
     - name: Sync code to VM (rsync)
       run: |
         rsync -az --delete \
           --exclude ".git" \
           --exclude ".venv" \
-          -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes" \
+          -e "ssh -i ~/.ssh/azure_vm_key -o StrictHostKeyChecking=yes" \
           ./ "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}:~/gpu-vdb-bench/"
 
     - name: Run setup + benchmark on VM
       run: |
-        ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+        ssh -i ~/.ssh/azure_vm_key -o StrictHostKeyChecking=yes \
           "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}" \
           "cd ~/gpu-vdb-bench && bash scripts/setup_vm.sh && bash scripts/run_bench.sh"
 
     - name: Fetch CSV results back
       run: |
         mkdir -p results
-        scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+        scp -i ~/.ssh/azure_vm_key -o StrictHostKeyChecking=yes \
           "${{ secrets.AZURE_VM_USER }}@${{ secrets.AZURE_VM_HOST }}:~/gpu-vdb-bench/*.csv" \
           results/ || true
 
