@@ -1,5 +1,14 @@
    #in scripts/setup_vm.sh
     #!/usr/bin/env bash
+if [ -f "$HOME/miniconda3/etc/profile.d/conda.sh" ]; then
+  source "$HOME/miniconda3/etc/profile.d/conda.sh"
+elif [ -f "$HOME/anaconda3/etc/profile.d/conda.sh" ]; then
+  source "$HOME/anaconda3/etc/profile.d/conda.sh"
+else
+  echo "conda.sh not found"
+  exit 1
+fi
+
     set -euo pipefail
 
     # pip install conda
